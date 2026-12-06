@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import clients, health, organizations, students, workspace
+from app.api.routes import auth, clients, health, organizations, workspace
 from app.core.config import settings
 from app.db.init_db import create_db_and_tables
 
@@ -17,8 +17,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.3.0",
-    description="Учебный API FlowBiz: рабочие пространства, клиенты и динамическая сводка.",
+    version="0.4.0",
+    description="API FlowBiz с аутентификацией, рабочими пространствами и клиентами.",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -33,8 +33,8 @@ app.add_middleware(
 )
 app.include_router(health.router)
 app.include_router(health.router, prefix=settings.api_v1_prefix, include_in_schema=False)
+app.include_router(auth.router, prefix=settings.api_v1_prefix)
 app.include_router(organizations.router, prefix=settings.api_v1_prefix)
-app.include_router(students.router, prefix=settings.api_v1_prefix)
 app.include_router(clients.router, prefix=settings.api_v1_prefix)
 app.include_router(workspace.router, prefix=settings.api_v1_prefix)
 

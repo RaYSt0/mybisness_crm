@@ -31,5 +31,15 @@ def client(clean_database: None):
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
+        response = test_client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Анна Иванова",
+                "email": "owner@example.com",
+                "password": "secure-lab-password",
+            },
+        )
+        assert response.status_code == 201, response.text
+        test_client.headers["Authorization"] = f"Bearer {response.json()['access_token']}"
         yield test_client
     app.dependency_overrides.clear()

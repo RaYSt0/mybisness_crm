@@ -4,7 +4,6 @@ from enum import StrEnum
 from pydantic import EmailStr, Field, field_validator, model_validator
 
 from app.schemas.common import ORMModel
-from app.schemas.student import StudentRead
 
 
 class BusinessType(StrEnum):
@@ -107,9 +106,6 @@ class OrganizationRead(ORMModel):
     enabled_modules: list[BusinessModule]
     created_at: datetime
     updated_at: datetime
-    students: list[StudentRead] = Field(default_factory=list)
-
-
 class OrganizationList(ORMModel):
     items: list[OrganizationRead]
     total: int

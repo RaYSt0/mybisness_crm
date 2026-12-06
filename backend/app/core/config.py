@@ -8,6 +8,11 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     database_url: str = "postgresql+psycopg://crm_user:change_me@localhost:5432/mybusiness_crm"
     sql_echo: bool = False
+    auth_jwt_secret: str = "local-development-only-change-this-secret"
+    access_token_minutes: int = 15
+    refresh_token_days: int = 30
+    refresh_cookie_name: str = "flowbiz_refresh"
+    refresh_cookie_secure: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

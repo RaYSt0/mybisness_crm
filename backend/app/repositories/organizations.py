@@ -1,13 +1,15 @@
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.models.organization import Organization
+from app.models.user import User
 from app.schemas.organization import OrganizationCreate, OrganizationUpdate
 
 
-def create(db: Session, data: OrganizationCreate) -> Organization:
+def create(db: Session, data: OrganizationCreate, owner_user_id: int) -> Organization:
     organization = Organization(
         **data.model_dump(exclude_none=True),
+        owner_user_id=owner_user_id,
     )
     db.add(organization)
     db.commit()
@@ -16,25 +18,21 @@ def create(db: Session, data: OrganizationCreate) -> Organization:
 
 
 def get(db: Session, organization_id: int) -> Organization | None:
-    statement = (
-        select(Organization)
-        .options(selectinload(Organization.students))
-        .where(Organization.id == organization_id)
-    )
+    statement = select(Organization).where(Organization.id == organization_id)
     return db.scalar(statement)
 
 
-def list_page(db: Session, skip: int, limit: int) -> tuple[list[Organization], int]:
+def list_page(db: Session, user: User, skip: int, limit: int) -> tuple[list[Organization], int]:
+    owner_filter = Organization.owner_user_id == user.id
     items = list(
         db.scalars(
-            select(Organization)
-            .options(selectinload(Organization.students))
+            select(Organization).where(owner_filter)
             .order_by(Organization.id)
             .offset(skip)
             .limit(limit)
         )
     )
-    total = db.scalar(select(func.count()).select_from(Organization)) or 0
+    total = db.scalar(select(func.count()).select_from(Organization).where(owner_filter)) or 0
     return items, total
 
 

@@ -1,32 +1,17 @@
 from fastapi.testclient import TestClient
 
+from app.main import app
+
 
 def create_organization(client: TestClient, *, suffix: str = "one") -> dict:
     response = client.post(
         "/api/v1/organizations",
         json={
             "name": f"Студия {suffix}",
-            "owner_name": "Анна Иванова",
+            "owner_name": "Игнорируется: имя берётся из аккаунта",
             "owner_email": f"owner.{suffix}@example.com",
             "business_type": "dance",
             "enabled_modules": ["subscriptions", "scheduling"],
-        },
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
-
-
-def create_student(client: TestClient, organization_id: int, *, name: str = "Иван Петров") -> dict:
-    response = client.post(
-        f"/api/v1/organizations/{organization_id}/students",
-        json={
-            "name": name,
-            "group_name": "Продвинутая группа",
-            "guardian": "Мария Петрова",
-            "phone": "+7 900 000-00-00",
-            "email": "student@example.com",
-            "birth_date": "2015-04-12",
-            "notes": "Пробное занятие",
         },
     )
     assert response.status_code == 201, response.text
@@ -38,12 +23,65 @@ def test_health(client: TestClient) -> None:
     assert client.get("/api/v1/health").json() == {"status": "ok"}
 
 
-def test_organization_crud_and_duplicate_owner_email(client: TestClient) -> None:
+def test_authentication_refresh_rotation_logout_and_protected_access(client: TestClient) -> None:
+    profile = client.get("/api/v1/auth/me")
+    assert profile.status_code == 200
+    assert profile.json()["email"] == "owner@example.com"
+
+    original_cookie = client.cookies.get("flowbiz_refresh")
+    assert original_cookie
+    refreshed = client.post("/api/v1/auth/refresh")
+    assert refreshed.status_code == 200
+    rotated_cookie = client.cookies.get("flowbiz_refresh")
+    assert rotated_cookie and rotated_cookie != original_cookie
+
+    client.cookies.set("flowbiz_refresh", original_cookie, path="/api/v1/auth")
+    replay = client.post("/api/v1/auth/refresh")
+    assert replay.status_code == 401
+
+    client.cookies.set("flowbiz_refresh", rotated_cookie, path="/api/v1/auth")
+    assert client.post("/api/v1/auth/logout").status_code == 204
+    assert client.post("/api/v1/auth/refresh").status_code == 401
+
+    client.headers.pop("Authorization", None)
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_registration_login_and_validation(client: TestClient) -> None:
+    bad = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": " ", "email": "bad", "password": "short"},
+    )
+    assert bad.status_code == 422
+
+    duplicate = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Дубликат", "email": "OWNER@example.com", "password": "secure-lab-password"},
+    )
+    assert duplicate.status_code == 409
+
+    client.headers.pop("Authorization", None)
+    wrong_password = client.post(
+        "/api/v1/auth/login",
+        json={"email": "owner@example.com", "password": "incorrect-password"},
+    )
+    assert wrong_password.status_code == 401
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "OWNER@example.com", "password": "secure-lab-password"},
+    )
+    assert login.status_code == 200
+    assert login.json()["user"]["email"] == "owner@example.com"
+    client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+
+
+def test_organization_crud_and_one_owner_can_have_multiple_workspaces(client: TestClient) -> None:
     organization = create_organization(client)
     organization_id = organization["id"]
 
     assert organization["name"] == "Студия one"
-    assert organization["students"] == []
+    assert organization["owner_email"] == "owner@example.com"
+    assert "students" not in organization
 
     listed = client.get("/api/v1/organizations?skip=0&limit=10")
     assert listed.status_code == 200
@@ -58,77 +96,18 @@ def test_organization_crud_and_duplicate_owner_email(client: TestClient) -> None
     assert updated.json()["name"] == "Студия Ритм"
     assert updated.json()["enabled_modules"] == ["finance"]
 
-    duplicate = client.post(
-        "/api/v1/organizations",
-        json={
-            "name": "Второй бизнес",
-            "owner_name": "Другой владелец",
-            "owner_email": "owner.one@example.com",
-            "business_type": "sports",
-        },
-    )
-    assert duplicate.status_code == 409
-    assert "email" in duplicate.json()["detail"]
+    second = create_organization(client, suffix="two")
+    assert second["id"] != organization_id
+    assert client.get("/api/v1/organizations").json()["total"] == 2
 
     assert client.delete(f"/api/v1/organizations/{organization_id}").status_code == 204
     assert client.get(f"/api/v1/organizations/{organization_id}").status_code == 404
 
 
-def test_student_crud_archive_filter_and_organization_cascade(client: TestClient) -> None:
-    organization = create_organization(client)
-    organization_id = organization["id"]
-    student = create_student(client, organization_id)
-    student_id = student["id"]
+def test_validation_missing_resources_and_unauthenticated_access(client: TestClient) -> None:
+    openapi_paths = client.get("/openapi.json").json()["paths"]
+    assert not any("students" in path for path in openapi_paths)
 
-    assert student["birth_date"] == "2015-04-12"
-    assert student["organization_id"] == organization_id
-
-    fetched = client.get(f"/api/v1/organizations/{organization_id}/students/{student_id}")
-    assert fetched.status_code == 200
-    assert fetched.json()["name"] == "Иван Петров"
-
-    updated = client.patch(
-        f"/api/v1/organizations/{organization_id}/students/{student_id}",
-        json={"name": "Иван Смирнов", "archived": True},
-    )
-    assert updated.status_code == 200
-    assert updated.json()["name"] == "Иван Смирнов"
-    assert updated.json()["archived"] is True
-
-    archived_list = client.get(f"/api/v1/organizations/{organization_id}/students?archived=true")
-    assert archived_list.json()["total"] == 1
-    active_list = client.get(f"/api/v1/organizations/{organization_id}/students?archived=false")
-    assert active_list.json()["total"] == 0
-
-    org_detail = client.get(f"/api/v1/organizations/{organization_id}")
-    assert len(org_detail.json()["students"]) == 1
-
-    assert client.delete(f"/api/v1/organizations/{organization_id}").status_code == 204
-    assert client.get(f"/api/v1/organizations/{organization_id}/students/{student_id}").status_code == 404
-
-
-def test_student_search_pagination_and_tenant_isolation(client: TestClient) -> None:
-    first = create_organization(client)
-    second = create_organization(client, suffix="two")
-    first_student = create_student(client, first["id"], name="Иван Петров")
-    create_student(client, first["id"], name="Ольга Смирнова")
-    other_student = create_student(client, second["id"], name="Иван Петров")
-
-    search = client.get(f"/api/v1/organizations/{first['id']}/students?search=Иван")
-    assert search.json()["total"] == 1
-    assert search.json()["items"][0]["id"] == first_student["id"]
-
-    page = client.get(f"/api/v1/organizations/{first['id']}/students?skip=1&limit=1")
-    assert page.json()["total"] == 2
-    assert len(page.json()["items"]) == 1
-
-    cross_tenant = client.get(
-        f"/api/v1/organizations/{first['id']}/students/{other_student['id']}"
-    )
-    assert cross_tenant.status_code == 404
-
-
-def test_validation_and_missing_resources_return_clear_errors(client: TestClient) -> None:
     bad_organization = client.post(
         "/api/v1/organizations",
         json={
@@ -142,33 +121,17 @@ def test_validation_and_missing_resources_return_clear_errors(client: TestClient
     assert bad_organization.json()["detail"]
 
     organization = create_organization(client)
-    bad_student = client.post(
-        f"/api/v1/organizations/{organization['id']}/students",
-        json={"name": " ", "group_name": "Группа"},
-    )
-    assert bad_student.status_code == 422
+    assert client.get(f"/api/v1/organizations/{organization['id']}/students").status_code == 404
 
     missing_organization = client.get("/api/v1/organizations/9999")
     assert missing_organization.status_code == 404
     assert missing_organization.json()["detail"] == "Организация не найдена"
 
-    missing_student = client.get(f"/api/v1/organizations/{organization['id']}/students/9999")
-    assert missing_student.status_code == 404
-    assert missing_student.json()["detail"] == "Ученик не найден"
-
     no_patch_fields = client.patch(f"/api/v1/organizations/{organization['id']}", json={})
     assert no_patch_fields.status_code == 422
 
-
-def test_student_delete_returns_no_content(client: TestClient) -> None:
-    organization = create_organization(client)
-    student = create_student(client, organization["id"])
-    url = f"/api/v1/organizations/{organization['id']}/students/{student['id']}"
-
-    response = client.delete(url)
-    assert response.status_code == 204
-    assert response.content == b""
-    assert client.get(url).status_code == 404
+    client.headers.pop("Authorization", None)
+    assert client.get("/api/v1/organizations").status_code == 401
 
 
 def test_lab3_workspace_configuration_is_stored_and_versioned(client: TestClient) -> None:
@@ -198,7 +161,7 @@ def test_lab3_workspace_configuration_is_stored_and_versioned(client: TestClient
     assert client.get("/api/v1/organizations/9999/workspace").status_code == 404
 
 
-def test_lab3_client_crud_and_dynamic_server_summary_are_organization_scoped(client: TestClient) -> None:
+def test_lab5_client_crud_search_summary_persistence_and_tenant_isolation(client: TestClient) -> None:
     first = create_organization(client, suffix="clients-one")
     second = create_organization(client, suffix="clients-two")
     first_url = f"/api/v1/organizations/{first['id']}/clients"
@@ -221,9 +184,14 @@ def test_lab3_client_crud_and_dynamic_server_summary_are_organization_scoped(cli
     assert searched.json()["items"][0]["id"] == created.json()["id"]
     assert client.get(f"{first_url}/{other['id']}").status_code == 404
 
-    updated = client.patch(f"{first_url}/{created.json()['id']}", json={"status": "active"})
+    updated = client.patch(
+        f"{first_url}/{created.json()['id']}",
+        json={"status": "active", "segment": "Постоянный клиент"},
+    )
     assert updated.status_code == 200
     assert updated.json()["status"] == "active"
+    assert updated.json()["segment"] == "Постоянный клиент"
+    assert client.get(f"{first_url}/{created.json()['id']}").json()["name"] == "Анна Смирнова"
 
     summary = client.get(f"/api/v1/organizations/{first['id']}/dashboard-summary")
     assert summary.json() == {
@@ -237,3 +205,15 @@ def test_lab3_client_crud_and_dynamic_server_summary_are_organization_scoped(cli
     deleted = client.delete(f"{first_url}/{created.json()['id']}")
     assert deleted.status_code == 204
     assert client.get(f"/api/v1/organizations/{first['id']}/dashboard-summary").json()["total_clients"] == 1
+    assert client.get(f"{first_url}/{created.json()['id']}").status_code == 404
+
+    with TestClient(app) as another_user:
+        registration = another_user.post(
+            "/api/v1/auth/register",
+            json={"full_name": "Другой владелец", "email": "other@example.com", "password": "another-secure-password"},
+        )
+        assert registration.status_code == 201
+        another_user.headers["Authorization"] = f"Bearer {registration.json()['access_token']}"
+        assert another_user.get("/api/v1/organizations").json()["total"] == 0
+        assert another_user.get(f"/api/v1/organizations/{second['id']}").status_code == 404
+        assert another_user.get(second_url).status_code == 404
