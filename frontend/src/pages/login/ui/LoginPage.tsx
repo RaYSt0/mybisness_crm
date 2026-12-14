@@ -21,7 +21,11 @@ export function LoginPage() {
       <form className="stack-form" onSubmit={async event => {
         event.preventDefault(); setSaving(true); setPageError(""); clearError();
         try {
-          await login({ email, password });
+          const loggedIn = await login({ email, password });
+          if (loggedIn.must_change_password) {
+            navigate("/change-password", { replace: true });
+            return;
+          }
           const organizations = await workspaceApi.listOrganizations();
           if (organizations.length) navigate(`/?organization_id=${organizations[0].id}`, { replace: true });
           else navigate("/onboarding", { replace: true });

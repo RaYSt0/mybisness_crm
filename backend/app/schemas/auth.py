@@ -38,11 +38,17 @@ class LoginRequest(ORMModel):
         return value.strip().lower() if isinstance(value, str) else value
 
 
+class ChangePasswordRequest(ORMModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class UserRead(ORMModel):
     id: int
     full_name: str
     email: EmailStr
     created_at: datetime
+    must_change_password: bool = False
 
 
 class TokenResponse(ORMModel):

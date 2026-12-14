@@ -8,6 +8,10 @@ export type BusinessCategory =
   | "repair"
   | "other";
 
+export type WorkspaceRole = "owner" | "admin" | "teacher";
+export type Attendance = "present" | "absent" | "excused";
+export interface StaffAccount { id: number; name: string; email?: string; role: WorkspaceRole }
+
 export type SectionId =
   | "clients"
   | "schedule"
@@ -29,6 +33,7 @@ export interface FieldDefinition {
   id: string;
   label: string;
   type: "text" | "email" | "phone" | "date" | "select";
+  custom?: boolean;
 }
 
 export interface EntityDefinition {
@@ -45,6 +50,8 @@ export interface SuggestedItem {
   title: string;
   detail: string;
   enabled: boolean;
+  trigger?: "document" | "task" | "payment";
+  days?: number;
 }
 
 export interface WorkspaceSetup extends RegistrationDraft {
@@ -75,21 +82,29 @@ export interface ClientRecord {
   segment: string;
   updatedAt: string;
   note: string;
+  customFields?: Record<string, string>;
 }
 
 export interface ScheduleItem {
   id: string;
+  assigneeId?: number | null;
+  participantIds?: number[];
+  attendance?: Record<string, Attendance>;
+  clientId?: string | null;
   title: string;
   client: string;
   specialist: string;
+  date: string;
   time: string;
   duration: number;
-  status: "confirmed" | "waiting" | "done";
+  status: "confirmed" | "waiting" | "done" | "cancelled";
+  seriesId?: string | null;
   color: string;
 }
 
 export interface GroupRecord {
   id: string;
+  participantIds?: number[];
   name: string;
   lead: string;
   members: number;
@@ -104,10 +119,16 @@ export interface TeamMember {
   email: string;
   status: "active" | "away";
   initials: string;
+  accessRole?: "admin" | "teacher" | null;
+  accessUserId?: number | null;
+  visibleSections?: SectionId[] | null;
 }
 
 export interface PaymentRecord {
   id: string;
+  paidAt?: string;
+  checkout?: { status: "creating" | "pending" | "waiting_for_capture" | "succeeded" | "canceled"; url: string | null; test: boolean };
+  clientId?: string | null;
   client: string;
   purpose: string;
   amount: number;
@@ -117,16 +138,20 @@ export interface PaymentRecord {
 
 export interface DocumentRecord {
   id: string;
+  clientId?: string | null;
   name: string;
   owner: string;
   type: string;
   uploadedAt: string;
-  expiresAt?: string;
+  expiresAt?: string | null;
+  hasAttachment?: boolean;
   status: "valid" | "expiring" | "review";
 }
 
 export interface TaskRecord {
   id: string;
+  assigneeId?: number | null;
+  clientId?: string | null;
   title: string;
   detail: string;
   due: string;
@@ -135,7 +160,12 @@ export interface TaskRecord {
   client?: string;
 }
 
+export type OperationalSection = "schedule" | "groups" | "team" | "payments" | "documents" | "tasks";
+
 export interface WorkspaceData {
+  checkoutAvailable?: boolean;
+  staff?: StaffAccount[];
+  participants?: { id: string; name: string }[];
   clients: ClientRecord[];
   schedule: ScheduleItem[];
   groups: GroupRecord[];
@@ -147,5 +177,8 @@ export interface WorkspaceData {
 
 export interface PersistedWorkspace {
   setup: WorkspaceSetup;
+  canManage?: boolean;
+  allowedSections?: SectionId[];
+  role?: WorkspaceRole;
   data: WorkspaceData;
 }

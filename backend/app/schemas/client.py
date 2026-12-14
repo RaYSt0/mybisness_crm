@@ -1,9 +1,11 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import EmailStr, Field, field_validator, model_validator
+from pydantic import EmailStr, Field, StringConstraints, field_validator, model_validator
 
 from app.schemas.common import ORMModel
+
+CustomFields = Annotated[dict[Annotated[str, StringConstraints(max_length=100)], Annotated[str, StringConstraints(max_length=1000)]], Field(max_length=50)]
 
 ClientStatus = Literal["active", "new", "attention", "archived"]
 
@@ -15,6 +17,7 @@ class ClientCreate(ORMModel):
     status: ClientStatus = "active"
     segment: str | None = Field(default=None, max_length=100)
     note: str | None = Field(default=None, max_length=5000)
+    custom_fields: CustomFields | None = None
 
     @field_validator("name", "contact", "segment", "note", mode="before")
     @classmethod
@@ -36,6 +39,7 @@ class ClientUpdate(ORMModel):
     status: ClientStatus | None = None
     segment: str | None = Field(default=None, max_length=100)
     note: str | None = Field(default=None, max_length=5000)
+    custom_fields: CustomFields | None = None
 
     @field_validator("name", "contact", "segment", "note", mode="before")
     @classmethod
@@ -62,6 +66,7 @@ class ClientRead(ORMModel):
     status: ClientStatus
     segment: str | None
     note: str | None
+    custom_fields: CustomFields | None = None
     created_at: datetime
     updated_at: datetime
 

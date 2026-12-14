@@ -1,0 +1,15 @@
+.modal-card.record-form{width:min(580px,calc(100vw - 28px));max-height:calc(100dvh - 26px);overflow-y:auto;gap:14px;padding:24px}
+.record-form-header{padding-right:22px}
+.record-form-header h2{margin:4px 0 0}
+.record-form-kicker{color:#6054a7;font-size:12px;font-weight:650}
+.record-form-section{display:grid;gap:12px;border:1px solid #e6e5f1;border-radius:12px;padding:14px;background:#fcfcfe}
+.record-form-section h3{margin:0;color:#28253d;font-size:14px}
+.record-form-section summary{cursor:pointer;font-size:13px;font-weight:650}
+.record-form-section[open] summary{margin-bottom:12px}
+.record-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
+.record-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #eeedf4;padding-top:13px}
+.record-form-hint,.record-notice{margin:0;font-size:13px;line-height:1.55;color:#55536a}
+.record-notice{padding:10px 14px;border:1px solid #cfe7d7;border-radius:8px;background:#edf8f1;color:#25583b}
+@media (max-width:530px){.modal-card.record-form{padding:16px}.record-form-grid{grid-template-columns:1fr}.record-form-actions .button{flex:1}}
+
+.employee-sections{max-height:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px;padding:10px}

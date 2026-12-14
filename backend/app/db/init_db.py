@@ -9,6 +9,16 @@ def create_db_and_tables() -> None:
     Base.metadata.create_all(bind=engine)
     if engine.dialect.name == "postgresql":
         inspector = inspect(engine)
+        if not any(column["name"] == "custom_fields" for column in inspector.get_columns("clients")):
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE clients ADD COLUMN IF NOT EXISTS custom_fields JSON"))
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE workspace_members ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'teacher'"))
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false"))
+            connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_version INTEGER NOT NULL DEFAULT 0"))
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE workspace_members ADD COLUMN IF NOT EXISTS visible_sections JSON"))
         columns = {column["name"] for column in inspector.get_columns("organizations")}
         if "owner_user_id" not in columns:
             with engine.begin() as connection:

@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     refresh_cookie_name: str = "flowbiz_refresh"
     refresh_cookie_secure: bool = False
 
+    yookassa_shop_id: str = ""
+    yookassa_secret_key: str = ""
+    yookassa_organization_id: int | None = None
+    yookassa_return_url: str = ""
+    yookassa_test_mode: bool = True
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 

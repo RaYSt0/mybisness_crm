@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, clients, health, organizations, workspace
+from app.api.routes import auth, checkout, clients, health, members, operations, organizations, workspace
 from app.core.config import settings
 from app.db.init_db import create_db_and_tables
 
@@ -36,6 +36,9 @@ app.include_router(health.router, prefix=settings.api_v1_prefix, include_in_sche
 app.include_router(auth.router, prefix=settings.api_v1_prefix)
 app.include_router(organizations.router, prefix=settings.api_v1_prefix)
 app.include_router(clients.router, prefix=settings.api_v1_prefix)
+app.include_router(members.router, prefix=settings.api_v1_prefix)
+app.include_router(checkout.router, prefix=settings.api_v1_prefix)
+app.include_router(operations.router, prefix=settings.api_v1_prefix)
 app.include_router(workspace.router, prefix=settings.api_v1_prefix)
 
 

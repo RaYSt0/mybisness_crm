@@ -1,3 +1,8 @@
+"""HTTP CRUD для клиентов.
+
+Каждый endpoint сначала получает CurrentUser и проверяет доступ к организации, прежде чем читать или менять клиентов.
+"""
+
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
@@ -6,14 +11,16 @@ from app.db.session import get_db
 from app.repositories import clients as repository
 from app.schemas.client import ClientCreate, ClientList, ClientRead, ClientUpdate
 from app.services import clients as service
-from app.services.organizations import ensure_owned_organization
+from app.services.organizations import require_section
 
+# CRUD клиентов вложен в URL организации: это подчёркивает область, к которой относится запись.
 router = APIRouter(prefix="/organizations/{organization_id}/clients", tags=["clients"])
 
 
 @router.post("", response_model=ClientRead, status_code=status.HTTP_201_CREATED, summary="Добавить клиента")
 def create_client(data: ClientCreate, user: CurrentUser, organization_id: int = Path(gt=0), db: Session = Depends(get_db)) -> ClientRead:
-    ensure_owned_organization(db, organization_id, user)
+    """POST: проверяет доступ к организации и создаёт клиента из валидированной схемы."""
+    require_section(db, organization_id, user, "clients")
     return service.create(db, organization_id, data)
 
 
@@ -26,14 +33,16 @@ def list_clients(
     search: str | None = Query(default=None, min_length=1, max_length=100),
     db: Session = Depends(get_db),
 ) -> ClientList:
-    ensure_owned_organization(db, organization_id, user)
+    """GET collection: проверяет доступ и возвращает страницу клиентов с общим количеством."""
+    require_section(db, organization_id, user, "clients")
     items, total = repository.list_page(db, organization_id, skip, limit, search)
     return ClientList(items=items, total=total)
 
 
 @router.get("/{client_id}", response_model=ClientRead, summary="Получить карточку клиента")
 def get_client(user: CurrentUser, organization_id: int = Path(gt=0), client_id: int = Path(gt=0), db: Session = Depends(get_db)) -> ClientRead:
-    ensure_owned_organization(db, organization_id, user)
+    """GET item: отдаёт карточку клиента только из доступной пользователю организации."""
+    require_section(db, organization_id, user, "clients")
     return service.get_or_404(db, organization_id, client_id)
 
 
@@ -45,14 +54,16 @@ def update_client(
     client_id: int = Path(gt=0),
     db: Session = Depends(get_db),
 ) -> ClientRead:
-    ensure_owned_organization(db, organization_id, user)
+    """PATCH: валидирует поля, проверяет tenant-доступ и возвращает изменённую запись."""
+    require_section(db, organization_id, user, "clients")
     client = service.get_or_404(db, organization_id, client_id)
     return service.update(db, client, data)
 
 
 @router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Удалить клиента")
 def delete_client(user: CurrentUser, organization_id: int = Path(gt=0), client_id: int = Path(gt=0), db: Session = Depends(get_db)) -> Response:
-    ensure_owned_organization(db, organization_id, user)
+    """DELETE: проверяет доступ и наличие клиента; успешное удаление отвечает 204 без тела."""
+    require_section(db, organization_id, user, "clients")
     client = service.get_or_404(db, organization_id, client_id)
     service.delete(db, client)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

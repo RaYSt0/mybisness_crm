@@ -11,6 +11,10 @@ export function initialSetup(draft: RegistrationDraft, category: BusinessCategor
     category,
     description,
     ...template,
+    entities: [...template.entities,
+      { id: "automations", name: "Правило", plural: "Автоматизации", section: "automations", enabled: true, fields: [] },
+      { id: "reports", name: "Отчёт", plural: "Отчёты", section: "reports", enabled: true, fields: [] },
+    ],
     createdAt: new Date().toISOString(),
   };
 }

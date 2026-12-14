@@ -3,6 +3,7 @@ export interface AuthUser {
   full_name: string;
   email: string;
   created_at: string;
+  must_change_password?: boolean;
 }
 
 export interface AuthCredentials {

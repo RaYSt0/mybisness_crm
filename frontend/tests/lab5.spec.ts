@@ -44,6 +44,9 @@ async function mockAuth(page: Page, initialSession = false) {
 
 async function mockWorkspaceApi(page: Page, organizationId: number, initialConfig = setupFixture(organizationId), options: { failCreate?: boolean; missingWorkspace?: boolean } = {}) {
   let config = initialConfig;
+  await page.route(/\/organizations\/\d+\/operations$/, route => reply(route, {
+    schedule: [], groups: [], team: [], payments: [], documents: [], tasks: [],
+  }));
   const clients: Array<Record<string, any>> = [];
   let nextId = 1;
 
@@ -130,6 +133,7 @@ test('регистрация → создание рабочего простр�
   await page.getByLabel('Имя', { exact: true }).fill('Анна Смирнова');
   await page.getByLabel('Телефон').fill('+79990000000');
   await page.getByLabel('Email').fill('anna@example.ru');
+  await page.getByText("Дополнительно", { exact: true }).click();
   await page.getByLabel('Группа или сегмент').fill('Группа А');
   await page.getByRole('button', { name: 'Сохранить клиента' }).click();
   await expect(page.getByText('Анна Смирнова')).toBeVisible();

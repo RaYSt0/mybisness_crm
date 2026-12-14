@@ -23,6 +23,9 @@ class WorkspaceConfigurationWrite(ORMModel):
 class WorkspaceConfigurationRead(ORMModel):
     organization_id: int
     version: int
+    can_manage: bool = True
+    role: str = "owner"
+    allowed_sections: list[str] | None = None
     configuration: dict[str, Any]
 
 

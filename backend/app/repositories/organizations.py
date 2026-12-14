@@ -1,6 +1,7 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.models.member import WorkspaceMember
 from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.organization import OrganizationCreate, OrganizationUpdate
@@ -23,7 +24,12 @@ def get(db: Session, organization_id: int) -> Organization | None:
 
 
 def list_page(db: Session, user: User, skip: int, limit: int) -> tuple[list[Organization], int]:
-    owner_filter = Organization.owner_user_id == user.id
+    owner_filter = or_(
+        Organization.owner_user_id == user.id,
+        select(WorkspaceMember.user_id).where(
+            WorkspaceMember.organization_id == Organization.id, WorkspaceMember.user_id == user.id,
+        ).exists(),
+    )
     items = list(
         db.scalars(
             select(Organization).where(owner_filter)
